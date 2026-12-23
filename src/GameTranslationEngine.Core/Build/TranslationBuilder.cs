@@ -77,9 +77,9 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
         using var iso = IsoIndex.Read(new FileByteSource(_isoPath));
         var issues = new List<BuildIssue>();
         var imagePlan = PrepareImageReplacements(iso, issues, cancellation);
-        var (compiled, files) = Compile(iso, issues, progress, cancellation);
+        var (compiled, files, ebootEdits) = Compile(iso, issues, progress, cancellation);
         return Report(issues, files, compiled, imagePlan?.Entries.Values.Select(e => e.Name).ToList() ?? [], null,
-            watch.Elapsed);
+            watch.Elapsed, ebootEdits.Count);
     }
 
     /// <summary>C1–C9: compiles the translation and writes the ISO to <paramref name="output"/>.</summary>
@@ -93,7 +93,7 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
         using var iso = IsoIndex.Read(new FileByteSource(_isoPath));
         var issues = new List<BuildIssue>();
         var imagePlan = PrepareImageReplacements(iso, issues, cancellation);
-        var (compiled, files) = Compile(iso, issues, progress, cancellation);
+        var (compiled, files, ebootEdits) = Compile(iso, issues, progress, cancellation);
         if (issues.Any(i => i.Level == IssueLevel.Error) || imagePlan is null)
             return Report(issues, files, compiled, [], null, watch.Elapsed);
 
@@ -163,6 +163,12 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
         }
         if (font is not null) elf = font.PatchExecutable(elf);
         patcher = new EbootPatcher(elf);
+        foreach (var edit in ebootEdits)
+            if (!edit.Apply(elf.Data))
+                issues.Add(new BuildIssue(IssueLevel.Error, edit.File, edit.Key,
+                    "O trecho do EBOOT já foi alterado durante a montagem."));
+        if (issues.Any(i => i.Level == IssueLevel.Error))
+            return Report(issues, files, compiled, [], null, watch.Elapsed);
 
         // C8 · placement in the ISO.
         var placement = IsoRebuild.Plan(iso, [(catalog.CpkPath, cpkPlan.Length), (_game.EbootPath, elf.Data.Length)]);
@@ -181,22 +187,25 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
 
         // C9 · read the new ISO back and check it.
         progress?.Report(("Conferindo a ISO gerada", 0));
-        Verify(output, compiled, rebuilt.Select(r => r.Entry).ToList(), replacements, tables, cpkPlacement, issues,
-            cancellation);
+        Verify(output, compiled, rebuilt.Select(r => r.Entry).ToList(), replacements, tables, cpkPlacement, ebootEdits,
+            issues, cancellation);
         if (font is not null) VerifyFont(output, font, fontPages!, issues);
 
         var names = modifiedContainerIds.Select(id => cpk.FindById(id)!.Name)
             .Order(StringComparer.OrdinalIgnoreCase).ToList();
-        return Report(issues, files, compiled, names, issues.Any(i => i.Level == IssueLevel.Error) ? null : output, watch.Elapsed);
+        if (ebootEdits.Count > 0) names.Add(_game.EbootPath);
+        return Report(issues, files, compiled, names, issues.Any(i => i.Level == IssueLevel.Error) ? null : output,
+            watch.Elapsed, ebootEdits.Count);
     }
 
-    private (List<CompiledText> Compiled, int Files) Compile(IsoIndex iso, List<BuildIssue> issues,
+    private (List<CompiledText> Compiled, int Files, List<EbootTextCompiler.Edit> EbootEdits) Compile(
+        IsoIndex iso, List<BuildIssue> issues,
         IProgress<(string Step, double Fraction)>? progress, CancellationToken cancellation)
     {
         progress?.Report(("Lendo os textos da ISO", 0));
         var texts = new TextExtractor(iso, _game.Catalog, _isoContext)
             .ExtractAll(new Progress<double>(f => progress?.Report(("Lendo os textos da ISO", f))), cancellation);
-        var documents = LoadDocuments(issues, out var files);
+        var documents = LoadDocuments(issues, out var files, out var ebootDocuments);
 
         progress?.Report(("Validando e codificando a tradução", 0));
         var compiler = new MessageCompiler(_context);
@@ -207,7 +216,10 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
             documents.TryGetValue(TranslationArea.Key(text.OriginalDirectory, text.OriginalFilename), out var document);
             compiled.Add(compiler.Compile(text, document, issues));
         }
-        return (compiled, files);
+        // Texts inside the executable itself (menus, items, names) are edited in place.
+        var ebootEdits = EbootTextCompiler.Compile(() => ReadExecutable(iso), ebootDocuments, _game.EbootFontMappings,
+            issues, cancellation);
+        return (compiled, files, ebootEdits);
     }
 
     private ImageReplacementPlan? PrepareImageReplacements(
@@ -250,9 +262,11 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
     }
 
     /// <summary>The project's message TBF files, by the original location in their header.</summary>
-    private Dictionary<string, TbfDocument> LoadDocuments(List<BuildIssue> issues, out int files)
+    private Dictionary<string, TbfDocument> LoadDocuments(List<BuildIssue> issues, out int files,
+        out Dictionary<string, TbfDocument> ebootDocuments)
     {
         var documents = new Dictionary<string, TbfDocument>(StringComparer.OrdinalIgnoreCase);
+        ebootDocuments = new Dictionary<string, TbfDocument>(StringComparer.OrdinalIgnoreCase);
         files = 0;
         if (!Directory.Exists(_messagesDirectory)) return documents;
         foreach (var path in Directory.EnumerateFiles(_messagesDirectory, "*.tbf", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
@@ -269,6 +283,13 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
                 continue;
             }
             files++;
+            if (document.OriginalDirectory.Equals(EbootTextCompiler.Directory, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_game.SupportsEbootText) ebootDocuments.Add(relative, document);
+                else if (document.TranslatedCount > 0)
+                    issues.Add(new BuildIssue(IssueLevel.Error, relative, null, "Este motor não aceita TBF do EBOOT."));
+                continue;
+            }
             if (document.IsScript)
             {
                 if (document.TranslatedCount > 0)
@@ -304,7 +325,7 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
 
     private void Verify(string output, IReadOnlyList<CompiledText> compiled, IReadOnlyList<RebuiltEntry> rebuilt,
         IReadOnlyDictionary<int, byte[]> replacements, IReadOnlyList<EbootTable> tables, IsoPlacement cpkPlacement,
-        List<BuildIssue> issues, CancellationToken cancellation)
+        IReadOnlyList<EbootTextCompiler.Edit> ebootEdits, List<BuildIssue> issues, CancellationToken cancellation)
     {
         using var iso = IsoIndex.Read(new FileByteSource(output));
         var texts = new TextExtractor(iso, _game.Catalog, _context).ExtractAll(cancellation: cancellation);
@@ -339,6 +360,10 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
                 if (!patcher.Matches(table, OriginalLayout(entry.Entry, content)!))
                     issues.Add(new BuildIssue(IssueLevel.Error, entry.Entry.Name, null, "a tabela do EBOOT não corresponde ao container gerado."));
         }
+        foreach (var ebootEdit in ebootEdits)
+            if (!ebootEdit.IsIn(elf.Data))
+                issues.Add(new BuildIssue(IssueLevel.Error, ebootEdit.File, ebootEdit.Key,
+                    "A ISO gerada não contém o texto esperado no EBOOT."));
         var cpkFile = iso.Get(catalog.CpkPath);
         if (cpkFile.Lba != cpkPlacement.Lba || cpkFile.Size != cpkPlacement.Length)
             issues.Add(new BuildIssue(IssueLevel.Error, catalog.CpkPath, null, "posição do CPK na ISO diferente da planejada."));
@@ -360,12 +385,12 @@ public sealed class TranslationBuilder : GameTranslationEngine.Core.Engines.IPro
     }
 
     private static BuildReport Report(List<BuildIssue> issues, int files, IReadOnlyList<CompiledText> compiled,
-        IReadOnlyList<string> rebuilt, string? output, TimeSpan elapsed) => new(
+        IReadOnlyList<string> rebuilt, string? output, TimeSpan elapsed, int ebootChanges = 0) => new(
         issues.OrderBy(i => i.Level).ThenBy(i => i.File, StringComparer.OrdinalIgnoreCase).ToList(),
         files,
-        compiled.Sum(c => c.Translated),
-        compiled.Sum(c => c.Changed),
-        compiled.Count(c => c.HasChanges),
+        compiled.Sum(c => c.Translated) + ebootChanges,
+        compiled.Sum(c => c.Changed) + ebootChanges,
+        compiled.Count(c => c.HasChanges) + (ebootChanges > 0 ? 1 : 0),
         rebuilt,
         output,
         elapsed);

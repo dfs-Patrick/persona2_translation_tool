@@ -477,12 +477,17 @@ de fonte PT-BR em `fonts/pt-br`).
 
 ## Pontos em aberto
 
-- Textos dentro do próprio EBOOT (menus, itens, nomes de personas): entram no escopo?
-  Se sim, precisam de etapas próprias em A e C.
+- O EBOOT americano possui um catálogo de 6.716 entradas verificadas. Gerar da ISO
+  cria os TBF de EBOOT ausentes por chave, preservando as traduções existentes.
+  As 5.894 chaves anteriores mantêm sua organização. As demais aparecem nos arquivos
+  EBOOT_EXTRA. A codificação inclui a pontuação original e códigos brutos preservados.
+  A compilação verifica a revisão, os bytes originais, a ordem dos códigos e o espaço
+  de cada entrada. Candidatos sem limites de texto confirmados ficam fora do catálogo.
 - Imagens com texto (menus e títulos em GIM): entram no escopo da primeira versão?
 - Variante EU e Eternal Punishment: fora do escopo inicial.
-- Scripts de contato (`TM_EVE.BNP`, `EVTUNIT2.BNP`, 37 arquivos): têm texto, mas a v2
-  nunca os exportou. O fluxo básico já compila; falta o conversor desses scripts.
+- Os 18 bancos de falas de contato de TM_EVE.BNP são extraídos e recompilados com seus
+  controles brutos. Os bancos mantêm o espaço de memória e os setores reservados.
+  A lógica dos contatos e EVTUNIT2.BNP é preservada.
 - Testar a ISO gerada no PPSSPP: abertura, um evento traduzido depois de `e0000`
   (posições deslocadas), dungeon, mapa, acentos. É o que confirma C6 (CRC do CPK) e as
   tabelas de C7.

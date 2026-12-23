@@ -31,5 +31,5 @@ o texto fica com fundo amarelo nas caixas do editor, no lado em que se buscou.
 - Edições ainda não salvas do arquivo aberto são salvas antes de buscar, para entrarem
   no resultado.
 
-A busca lê os arquivos a cada vez, sem índice: no P2IS (617 arquivos, 13 mil mensagens)
+A busca lê os arquivos a cada vez, sem índice: no P2IS (670 arquivos, 13 mil mensagens e 6.716 textos do EBOOT)
 leva cerca de 50 ms.

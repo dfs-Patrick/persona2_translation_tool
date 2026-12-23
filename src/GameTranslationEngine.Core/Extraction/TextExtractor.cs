@@ -16,6 +16,9 @@ public sealed record ExtractedText(
     IReadOnlyList<(string Name, Message Message)> Messages,
     IReadOnlyList<byte[]> OriginalBytes)
 {
+    /// <summary>Set for the demon contact banks of TM_EVE.BNP, which are edited as a whole.</summary>
+    public ContactBank? Contact { get; init; }
+
     public string MessageFileText => MessageFile.Write(Messages);
 }
 
@@ -71,12 +74,31 @@ public sealed class TextExtractor
 
         var node = root;
         foreach (var step in source.Chain.Skip(1)) node = node.Child(step);
+        if (node.Contact is { } contact) return ExtractContact(source, contact, directory, file);
         var span = node.Data.Span;
         var script = EventScript.Read(span, _context.At(file, 0));
         var section = node.Data[script.Layout.MessageSection..];
         return new ExtractedText(source, directory, source.OriginalFilename,
             script.Messages.Select(m => (m.Name, m.Message)).ToList(),
             script.Messages.Select(m => section.Slice(m.Offset, m.Length).ToArray()).ToList());
+    }
+
+    /// <summary>
+    /// TM_EVE.BNP contact banks: an offset table followed by messages. Entries with no
+    /// text (only control words) are not exported; they are kept as they are.
+    /// </summary>
+    private ExtractedText ExtractContact(TextSource source, ContactBank contact, string directory, string file)
+    {
+        var messages = new List<(string, Message)>();
+        var originals = new List<byte[]>();
+        for (var i = 0; i < contact.Count; i++)
+        {
+            var (message, bytes) = contact.Read(i, _context.At(file, 0));
+            if (!message.Parts.OfType<TextPart>().Any(part => !string.IsNullOrWhiteSpace(part.Text))) continue;
+            messages.Add(($"msg_{i}", message));
+            originals.Add(bytes);
+        }
+        return new ExtractedText(source, directory, source.OriginalFilename, messages, originals) { Contact = contact };
     }
 
     /// <summary>P_DEMO.BNP: one message per BNP entry, named after the persona index.</summary>
@@ -111,6 +133,7 @@ public sealed class TextExtractor
         private readonly Dictionary<int, Node> _children = new();
 
         public ReadOnlyMemory<byte> Data { get; } = data;
+        public ContactBank? Contact { get; private init; }
 
         public Node Child(SourceStep childStep)
         {
@@ -128,10 +151,21 @@ public sealed class TextExtractor
                 if (index >= _entries.Count)
                     throw new InvalidDataException($"{step.Name} tem {_entries.Count} arquivos; o catálogo pede o {index}.");
                 var raw = _entries[index].Data;
-                var content = step.Type == "bnp" ? BnpEntryCodec.Decode(raw.Span).Data
+                var bnpEntry = step.Type == "bnp" ? BnpEntryCodec.Decode(raw.Span) : null;
+                var content = bnpEntry is not null ? bnpEntry.Data
                     : step.Compressed ? Gunzip(raw)
                     : raw;
-                var child = new Node(childStep, content);
+                ContactBank? contact = null;
+                if (childStep.Type == "contact_bank")
+                {
+                    if (bnpEntry is not { Type: BnpEntryType.Other, Compression: BnpCompression.Rle }
+                        || (_entries[index].Offset & 0x7FF) != 0)
+                        throw new InvalidDataException($"{childStep.Name}: banco de contatos BNP inválido.");
+                    // The sector space is what the loader reads: up to the next entry (or the end).
+                    var next = index + 1 < _entries.Count ? _entries[index + 1].Offset : Data.Length;
+                    contact = new ContactBank(content, bnpEntry.Tag, raw.Length, next - _entries[index].Offset);
+                }
+                var child = new Node(childStep, content) { Contact = contact };
                 _children[index] = child;
                 return child;
             }

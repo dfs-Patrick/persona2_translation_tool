@@ -20,6 +20,9 @@ public sealed class ContainerRebuilder(MessageContext context)
     {
         if (changes.Any(c => c.Source.Source.Entry != entry))
             throw new ArgumentException("Todas as alterações precisam ser da mesma entrada do CPK.", nameof(changes));
+        // Contact banks are repacked inside their sectors; nothing moves in the BNP.
+        if (changes.Count > 0 && changes.All(c => c.PackedContactBank is not null))
+            return RebuildContacts(entry, content, changes);
         var data = Apply(0, content, changes, out var layout);
         return new RebuiltEntry(entry, data, layout);
     }
@@ -76,6 +79,33 @@ public sealed class ContainerRebuilder(MessageContext context)
         };
         layout = built.Layout;
         return built.Data;
+    }
+
+    /// <summary>
+    /// TM_EVE.BNP: each edited bank replaces the bytes of its own sectors (the rest of the
+    /// space is zeroed), so every other entry keeps its position.
+    /// </summary>
+    private static RebuiltEntry RebuildContacts(SourceStep entry, ReadOnlyMemory<byte> content,
+        IReadOnlyList<CompiledText> changes)
+    {
+        var original = Bnp.Split(content);
+        var data = content.ToArray();
+        foreach (var change in changes)
+        {
+            var index = change.Source.Source.Chain[1].Index!.Value;
+            var start = original[index].Offset;
+            var end = index + 1 < original.Count ? original[index + 1].Offset : data.Length;
+            var packed = change.PackedContactBank!;
+            if (packed.Length > end - start)
+                throw new InvalidDataException($"{entry.Name}: banco de contatos {index} fora da posição original.");
+            var destination = data.AsSpan(start, end - start);
+            destination.Clear();
+            packed.CopyTo(destination);
+        }
+        var layout = Bnp.Split(data).Select(bank => new EntryLayout(bank.Offset, bank.Data.Length)).ToList();
+        if (!layout.Select(bank => bank.Offset).SequenceEqual(original.Select(bank => bank.Offset)))
+            throw new InvalidDataException($"{entry.Name}: a remontagem deslocou um banco de contatos.");
+        return new RebuiltEntry(entry, data, layout);
     }
 
     private byte[] Leaf(SourceStep step, ReadOnlyMemory<byte> content, CompiledText change) => change.Source.Source.Type switch

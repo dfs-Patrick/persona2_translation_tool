@@ -41,6 +41,10 @@ public sealed class GameBuildSpec
     /// <summary>Containers whose size the code loads as an immediate (EP: CD_SHOP.BIN).</summary>
     public IReadOnlyList<(string File, IReadOnlyList<uint> Addresses)> SizeInstructions { get; init; } = [];
     public IBuildFont? Font { get; init; }
+    /// <summary>Whether TBFs of texts inside the EBOOT itself (EBOOT.BIN) are compiled.</summary>
+    public bool SupportsEbootText { get; init; }
+    /// <summary>The font profile's glyph positions, for accents in EBOOT texts.</summary>
+    public IReadOnlyList<FontMapping> EbootFontMappings { get; init; } = [];
     /// <summary>Directories renamed in the output so the game does not find them (EP: INSDIR).</summary>
     public IReadOnlyList<(string Path, string NewName)> HiddenDirectories { get; init; } = [];
 
@@ -56,6 +60,8 @@ public sealed class GameBuildSpec
             Context = font is null ? isoContext : new MessageContext(font.Encoding, constants),
             Tables = EbootTable.LoadInnocentSin(),
             Font = font is null ? null : new InnocentSinFont(font),
+            SupportsEbootText = true,
+            EbootFontMappings = font?.Mappings ?? [],
         };
     }
 

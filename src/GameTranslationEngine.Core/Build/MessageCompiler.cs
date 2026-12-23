@@ -1,3 +1,4 @@
+using System.Globalization;
 using GameTranslationEngine.Core.Extraction;
 using GameTranslationEngine.Core.Scripts;
 using GameTranslationEngine.Core.Tbf;
@@ -16,6 +17,8 @@ public sealed record BuildIssue(IssueLevel Level, string File, string? Message, 
 /// <summary>The bytes of every message of one text source, translated or original.</summary>
 public sealed record CompiledText(ExtractedText Source, IReadOnlyList<byte[]> Messages, int Translated, int Changed)
 {
+    /// <summary>For a contact bank: the whole bank, already packed for the BNP.</summary>
+    public byte[]? PackedContactBank { get; init; }
     public bool HasChanges => Changed > 0;
 }
 
@@ -38,6 +41,7 @@ public sealed class MessageCompiler(MessageContext context)
         var originals = source.OriginalBytes;
         if (document is null || document.TranslatedCount == 0)
             return new CompiledText(source, originals, 0, 0);
+        if (source.Contact is { } contact) return CompileContact(source, contact, document, issues);
 
         Dictionary<string, string> translated, untouched;
         try
@@ -83,6 +87,63 @@ public sealed class MessageCompiler(MessageContext context)
             }
         }
         return new CompiledText(source, output, count, changed);
+    }
+
+    /// <summary>
+    /// A contact bank: only text (and plain line breaks) may change; the raw control words
+    /// stay in their original order. The edited bank must still fit its reserved sectors.
+    /// </summary>
+    private CompiledText CompileContact(ExtractedText source, ContactBank bank, TbfDocument document,
+        ICollection<BuildIssue> issues)
+    {
+        var file = source.Source.TbfPath;
+        var bytes = source.OriginalBytes.ToArray();
+        var positions = source.Messages.Select((tuple, index) => (tuple.Name, index))
+            .ToDictionary(tuple => tuple.Name, tuple => tuple.index, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var edits = new Dictionary<int, (int OriginalLength, byte[] Translation)>();
+        var count = 0;
+        var failed = false;
+        foreach (var entry in document.Entries.Where(entry => entry.IsTranslated))
+        {
+            try
+            {
+                if (!positions.TryGetValue(entry.Key, out var position))
+                    throw new InvalidDataException("Mensagem de contato não encontrada no banco original.");
+                if (!seen.Add(entry.Key))
+                    throw new InvalidDataException("Mensagem de contato repetida no TBF.");
+                var original = source.Messages[position].Message;
+                if (entry.Original != ContactBank.FormatMessage(original))
+                    throw new InvalidDataException("O texto original do TBF diverge do banco de contatos.");
+                if (entry.Translation == entry.Original) continue;
+
+                count++;
+                var message = Message.Parse(entry.Translation.Normalize(), file);
+                if (message.Parts.OfType<CommandPart>().Any(command => command.Name is not ("nl" or "space"))
+                    || !message.Parts.OfType<RawPart>().SequenceEqual(original.Parts.OfType<RawPart>()))
+                    throw new InvalidDataException(@"Preserve os códigos \xHHHH do contato na ordem original.");
+                var encoded = message.EncodeBytes(Context.At(file, 0));
+                if (encoded.AsSpan().SequenceEqual(bytes[position])) continue;
+                // msg_N: N is the index in the bank's own table.
+                edits.Add(int.Parse(entry.Key.AsSpan(4), CultureInfo.InvariantCulture), (bytes[position].Length, encoded));
+                bytes[position] = encoded;
+            }
+            catch (Exception error) when (error is InvalidDataException or FormatException)
+            {
+                failed = true;
+                issues.Add(new BuildIssue(IssueLevel.Error, file, entry.Key, error.Message));
+            }
+        }
+        if (failed || edits.Count == 0) return new CompiledText(source, source.OriginalBytes, count, 0);
+        try
+        {
+            return new CompiledText(source, bytes, count, edits.Count) { PackedContactBank = bank.Pack(edits) };
+        }
+        catch (InvalidDataException error)
+        {
+            issues.Add(new BuildIssue(IssueLevel.Error, file, null, error.Message));
+            return new CompiledText(source, source.OriginalBytes, count, 0);
+        }
     }
 
     private static Dictionary<string, string> Index(List<(string Name, string Text)> messages, string file, ICollection<BuildIssue>? issues)

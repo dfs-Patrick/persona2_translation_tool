@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="GameTranslationEngine.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Game knowledge shipped inside the tool (see data/ and scripts/gen_text_sources.py). -->
     <EmbeddedResource Include="..\..\data\**\*.json" LogicalName="data/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\data\**\*.png" LogicalName="data/%(RecursiveDir)%(Filename)%(Extension)" />

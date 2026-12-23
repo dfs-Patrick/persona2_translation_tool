@@ -18,6 +18,9 @@ TARGET = ROOT / "data" / GAME / "text_sources.json"
 CPK_PATH = "PSP_GAME/USRDIR/pack/P2PT_ALL.cpk"
 TEXT_TYPES = {"efb", "pdemo"}
 CONTAINERS = {"ear", "par", "bnp"}
+# TM_EVE.BNP holds the demon contact banks: its "ear" entries are not containers
+# but banks of messages (an offset table and the messages, RLE-packed in sectors).
+CONTACT_BANK_CONTAINER = "TM_EVE.BNP"
 
 
 def find(node, name):
@@ -40,14 +43,18 @@ def step(node, index):
     return item
 
 
-def walk(node, chain, out):
+def walk(node, chain, out, parent=None):
+    if parent == CONTACT_BANK_CONTAINER and node["type"] == "ear":
+        last = dict(chain[-1], type="contact_bank", name=node["path"] + ".ear")
+        out.append({"type": "contact_bank", "chain": chain[:-1] + [last]})
+        return
     if node["type"] in TEXT_TYPES:
         out.append({"type": node["type"], "chain": chain})
         return
     if node["type"] not in CONTAINERS:
         return
     for index, child in enumerate(node.get("fileList", [])):
-        walk(child, chain + [step(child, index)], out)
+        walk(child, chain + [step(child, index)], out, node["path"])
 
 
 def main():

@@ -22,7 +22,7 @@ public class ProjectTests
             var opened = TranslationProject.Open(created.ProjectFilePath);
             Assert.Null(opened.CheckIso());
             var files = opened.ListTranslationFiles();
-            Assert.Equal(617, files.Count);
+            Assert.Equal(670, files.Count);
             Assert.Contains(files, f => f.RelativePath == "event.bin/e0000.tbf" && f.Group == "Eventos" && f.Label == "e0000");
         });
     }
@@ -116,7 +116,7 @@ public class ProjectTests
             doc.Save(path);
 
             var report = project.GenerateTranslationArea();
-            Assert.Equal((0, 617), (report.Created, report.Kept));
+            Assert.Equal((0, 670), (report.Created, report.Kept));
             Assert.Equal("Tradução feita à mão", TbfDocument.Load(path).Entries[0].Translation);
         });
     }
@@ -140,7 +140,7 @@ public class ProjectTests
 
             var project = await TranslationProject.CreateAsync(folder, "Teste", TestIso.Path!);
             Assert.False(File.Exists(Path.Combine(project.MessagesDirectory, "event.bin", "e0000.tbf")));
-            Assert.Equal(617, project.ListTranslationFiles().Count);
+            Assert.Equal(670, project.ListTranslationFiles().Count);
 
             var again = project.ImportTbf(v2);
             Assert.Equal((0, 1, 1), (again.Copied, again.Skipped, again.Invalid.Count));

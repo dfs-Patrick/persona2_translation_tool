@@ -64,7 +64,7 @@ Na tela inicial, em **Novo projeto**:
 1. **Motor (jogo)**: escolha o jogo. A descrição embaixo diz qual ISO ele espera.
 2. **Nome**, **ISO original** e **Pasta do projeto**.
 3. **Criar projeto**. A ferramenta confere a ISO e gera um arquivo de tradução (`.tbf`)
-   para cada script do jogo. No P2IS são 617 arquivos, em poucos segundos.
+   para cada script do jogo. No P2IS são 670 arquivos, em poucos segundos.
 
 Projetos já criados aparecem na lista **Abrir projeto**.
 

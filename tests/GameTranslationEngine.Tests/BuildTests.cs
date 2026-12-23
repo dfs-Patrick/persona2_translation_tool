@@ -104,12 +104,16 @@ public class BuildTests
         var different = new List<string>();
         foreach (var text in texts)
         {
-            var tbf = MessageFile.ToTbf(text.OriginalDirectory, text.OriginalFilename, text.MessageFileText);
+            var tbf = text.Contact is null
+                ? MessageFile.ToTbf(text.OriginalDirectory, text.OriginalFilename, text.MessageFileText)
+                : TbfDocument.Create(text.OriginalDirectory, text.OriginalFilename,
+                    text.Messages.Select(item => (item.Name, item.Name + ":", ContactBank.FormatMessage(item.Message), "[end]\n")));
             var parsed = MessageFile.ParseMessages(MessageFile.Render(tbf, useTranslation: false));
             Assert.Equal(text.Messages.Select(m => m.Name), parsed.Select(p => p.Name));
             for (var i = 0; i < parsed.Count; i++)
             {
-                var again = Message.Decode(Message.Parse(parsed[i].Text).EncodeBytes(Context), Context, out _);
+                var again = Message.Decode(Message.Parse(parsed[i].Text).EncodeBytes(Context), Context, out _,
+                    preserveControlWords: text.Contact is not null);
                 if (again.ToText() != text.Messages[i].Message.ToText()) different.Add($"{text.Source.TbfPath} {parsed[i].Name}");
             }
         }

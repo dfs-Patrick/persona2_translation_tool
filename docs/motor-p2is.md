@@ -17,12 +17,29 @@ As versões europeia (`ULES-01557`) e japonesa (`ULJM-05884`) são reconhecidas,
 | Personas (demo) | `P_DEMO.BNP` (falas das personas ao despertar) | 1 |
 | F_BE | `F_BE.BNP` (textos de teste em japonês) | 51 |
 | Loja de CDs | `CD_SHOP.BIN` | 1 |
+| Contatos com demônios | `TM_EVE.BNP` (18 bancos de falas) | 18 |
+| Executável | `EBOOT.BIN` (menus, itens, nomes, salas): 6.716 textos em `EBOOT_01…` e `EBOOT_EXTRA_01…` | 35 |
 
 Ainda **não** traduzíveis:
 
-- textos dentro do executável (menus, itens, nomes de personas e habilidades);
 - imagens com texto (títulos, menus desenhados);
-- scripts de contato com demônios (`TM_EVE.BNP`, `EVTUNIT2.BNP`).
+- a lógica dos contatos e o `EVTUNIT2.BNP`, que são preservados como estão;
+- 77 registros do inventário do executável sem o marcador de fim esperado: precisam de estudo antes de entrar no catálogo.
+
+### Textos do executável (EBOOT)
+
+Cada texto ocupa um espaço fixo do `EBOOT.BIN`; a tradução **não pode ser maior** que o original
+(a compilação aponta a chave e os bytes). Os códigos desconhecidos aparecem como `\xHHHH` e devem ser
+mantidos, na mesma ordem. Para os acentos do português o projeto precisa usar o perfil de fonte `pt-br`.
+A geração (**Gerar da ISO**) cria só os TBF que faltam, por chave, e nunca sobrescreve o que já foi
+traduzido; os textos novos aparecem em `EBOOT_EXTRA_*`. A compilação confere a revisão do EBOOT
+(ULUS-10584), os bytes originais, os códigos e o espaço de cada entrada.
+
+### Contatos com demônios
+
+Os bancos de `TM_EVE.BNP` mantêm os códigos de controle como `\xHHHH`; só texto e quebras de linha
+mudam. O banco regravado precisa caber nos setores originais: se passar, a compilação diz quantos
+bytes faltam e é preciso encurtar as traduções desse arquivo.
 
 ## Comandos
 

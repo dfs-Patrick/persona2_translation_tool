@@ -24,8 +24,14 @@ public sealed class Message(IReadOnlyList<MessagePart> parts)
 
     public IReadOnlyList<MessagePart> Parts { get; } = parts;
 
-    /// <summary>Decodes a message from the game's bytes, stopping at the terminator.</summary>
-    public static Message Decode(ReadOnlySpan<byte> data, MessageContext context, out int length)
+    /// <summary>
+    /// Decodes a message from the game's bytes, stopping at the terminator. With
+    /// <paramref name="preserveControlWords"/> every command other than the line break
+    /// (0x1101) and the page wait (0x1120) is kept as raw \xHHHH words, so banks whose
+    /// control codes are not catalogued still encode back to the same bytes.
+    /// </summary>
+    public static Message Decode(ReadOnlySpan<byte> data, MessageContext context, out int length,
+        bool preserveControlWords = false)
     {
         var parts = new List<MessagePart>();
         var position = 0;
@@ -39,7 +45,15 @@ public sealed class Message(IReadOnlyList<MessagePart> parts)
                 if (size == 0) throw new InvalidDataException($"Comando inválido 0x{value:x} em {context.Location(position - 2)}.");
                 var arguments = new int[size - 1];
                 for (var i = 0; i < arguments.Length; i++) arguments[i] = Next(data, ref position, context);
-                parts.Add(context.Commands.Decode(value & 0xFF, arguments, context));
+                if (preserveControlWords && value is not (0x1101 or 0x1120))
+                {
+                    parts.Add(new RawPart(value));
+                    parts.AddRange(arguments.Select(argument => new RawPart(argument)));
+                }
+                else
+                {
+                    parts.Add(context.Commands.Decode(value & 0xFF, arguments, context));
+                }
             }
             else if (context.Encoding.TryDecode(value, out var character))
             {
@@ -158,6 +172,7 @@ public sealed class Message(IReadOnlyList<MessagePart> parts)
                     }
                     else if (escaped == "x")
                     {
+                        Flush();
                         var hex = string.Concat(characters.Skip(index + 1).Take(4));
                         parts.Add(new RawPart(int.Parse(hex, NumberStyles.HexNumber)));
                         index += 5;

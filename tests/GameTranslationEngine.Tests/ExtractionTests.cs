@@ -13,12 +13,12 @@ public partial class ExtractionTests(ITestOutputHelper output)
         new TextExtractor(TestIso.Index!).ExtractAll());
 
     [IsoFact]
-    public void A4_A6_extracts_all_617_text_sources()
+    public void A4_A6_extracts_all_635_text_sources()
     {
         var watch = Stopwatch.StartNew();
         var texts = new TextExtractor(TestIso.Index!).ExtractAll();
         output.WriteLine($"Extração: {watch.ElapsedMilliseconds} ms, {texts.Sum(t => t.Messages.Count)} mensagens");
-        Assert.Equal(617, texts.Count);
+        Assert.Equal(635, texts.Count);
         Assert.True(texts.Sum(t => t.Messages.Count) > 10000);
     }
 
@@ -32,13 +32,14 @@ public partial class ExtractionTests(ITestOutputHelper output)
             for (var i = 0; i < text.Messages.Count; i++)
             {
                 var (name, message) = text.Messages[i];
-                var fromText = Message.Parse(message.ToText() + "[end]");
+                var messageText = text.Contact is null ? message.ToText() : ContactBank.FormatMessage(message);
+                var fromText = Message.Parse(messageText + "[end]");
                 var encoded = fromText.EncodeBytes(context);
                 if (!encoded.AsSpan().SequenceEqual(text.OriginalBytes[i]))
                 {
                     // Two codes can share a character (the game has two spaces); the
                     // text must still read back the same.
-                    if (Message.Decode(encoded, context, out _).ToText() == message.ToText())
+                    if (Message.Decode(encoded, context, out _, preserveControlWords: text.Contact is not null).ToText() == message.ToText())
                     {
                         output.WriteLine($"Equivalente (bytes diferentes, mesmo texto): {text.OriginalDirectory} {name}");
                         continue;

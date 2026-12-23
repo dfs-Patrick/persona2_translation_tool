@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GameTranslationEngine.Core.Tbf;
 using GameTranslationEngine.Core.Scripts;
 
 namespace GameTranslationEngine.Core.Extraction;
@@ -26,7 +27,11 @@ public static class TranslationArea
 
         foreach (var text in texts)
         {
-            var document = MessageFile.ToTbf(text.OriginalDirectory, text.OriginalFilename, text.MessageFileText);
+            // A contact bank is not a .msg file: its messages are written one by one.
+            var document = text.Contact is null
+                ? MessageFile.ToTbf(text.OriginalDirectory, text.OriginalFilename, text.MessageFileText)
+                : TbfDocument.Create(text.OriginalDirectory, text.OriginalFilename,
+                    text.Messages.Select(item => (item.Name, item.Name + ":", ContactBank.FormatMessage(item.Message), "[end]\n")));
             total += document.Entries.Count;
             var key = Key(text.OriginalDirectory, text.OriginalFilename);
 

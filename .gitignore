@@ -16,3 +16,7 @@ obj/
 *.[cC][sS][oO]
 *.[cC][hH][dD]
 *.[cC][pP][kK]
+
+# Local patches and published binaries never go to the repository.
+/patch/
+/publish/

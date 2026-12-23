@@ -1,4 +1,5 @@
 using GameTranslationEngine.Core.Build;
+using GameTranslationEngine.Core.Eboot;
 using GameTranslationEngine.Core.Extraction;
 using GameTranslationEngine.Core.Fonts;
 using GameTranslationEngine.Core.GameData;
@@ -16,7 +17,7 @@ public sealed class InnocentSinEngine : IGameEngine
     public string Name => "Persona 2: Innocent Sin (PSP, US)";
 
     public string Description =>
-        "Eventos, dungeons, mapas, demos de persona e loja de CDs, com a fonte PT-BR. A ISO precisa ser a americana (ULUS-10584).";
+        "Eventos, dungeons, mapas, contatos com demônios, demos de persona e loja de CDs, com a fonte PT-BR. A ISO precisa ser a americana (ULUS-10584).";
 
     public string ExpectedIso => SupportedGames.Describe(SupportedGames.InnocentSinUs);
 
@@ -25,8 +26,14 @@ public sealed class InnocentSinEngine : IGameEngine
     public string DescribeGame(string gameId) => SupportedGames.Describe(gameId);
 
     public TranslationAreaReport GenerateTranslationArea(IsoIndex iso, string messagesDirectory,
-        IProgress<double>? progress, CancellationToken cancellation) =>
-        TranslationArea.Generate(messagesDirectory, new TextExtractor(iso).ExtractAll(progress, cancellation));
+        IProgress<double>? progress, CancellationToken cancellation)
+    {
+        var scripts = TranslationArea.Generate(messagesDirectory, new TextExtractor(iso).ExtractAll(progress, cancellation));
+        // The executable's own texts (menus, items, names): TBFs by key, never overwriting saved work.
+        var executable = EbootTextExtractor.Generate(iso, messagesDirectory, cancellation);
+        return new TranslationAreaReport(scripts.Created + executable.Created, scripts.Kept + executable.Kept,
+            scripts.MessagesTotal + executable.MessagesTotal, scripts.Differences.Concat(executable.Differences).ToList());
+    }
 
     public IReadOnlyList<GameImageSource> DiscoverImages(IsoIndex iso) =>
         GameImageCatalog.Discover(iso, TextSourceCatalog.LoadInnocentSin().CpkPath);
