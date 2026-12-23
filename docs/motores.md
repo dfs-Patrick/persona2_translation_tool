@@ -61,3 +61,5 @@ O primeiro da lista é o padrão: é o usado por projetos antigos, sem o campo `
 As peças de formato que já existem podem ser reaproveitadas por outros jogos de PSP: ISO
 9660 (`Iso/`), pacotes CPK da CRI (`Cpk/`), decifragem de executável PSP (`Eboot/`),
 imagens GIM (`Images/`).
+
+Motores: [P2IS](motor-p2is.md) · [Persona 1](motor-persona1.md)

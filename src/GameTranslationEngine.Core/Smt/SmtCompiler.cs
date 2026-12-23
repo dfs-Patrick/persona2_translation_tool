@@ -269,9 +269,9 @@ public sealed class SmtCompiler(TranslationProject project) : IProjectCompiler
                     for (var p = 0; p < Math.Min(originalLines.Count, translatedLines.Count); p++)
                         if (translatedLines[p] > originalLines[p])
                         {
-                            issues.Add(new BuildIssue(IssueLevel.Warning, name, message.Key,
+                            issues.Add(new BuildIssue(IssueLevel.Error, name, message.Key,
                                 $"A página {p + 1} tem {translatedLines[p]} linha(s); o original tem {originalLines[p]}. " +
-                                "O jogo empilha mensagens na mesma caixa: linhas a mais podem estourá-la e travar o que vem depois (ex.: a entrada do nome)."));
+                                "O jogo empilha mensagens na mesma caixa: linhas a mais a estouram e travam o jogo (ex.: a entrada do nome, a cena após os status)."));
                             break;
                         }
                     if (!words.SequenceEqual(script.Words.Skip(start).Take(original.Length)))

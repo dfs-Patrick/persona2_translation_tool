@@ -85,8 +85,10 @@ public class SmtCompilerTests
             var project = await TranslationProject.CreateAsync(root, "teste", cue, new ShinMegamiTenseiEngine());
             var tbfPath = Path.Combine(project.MessagesDirectory, "smt", "map_0049.tbf");
             var tbf = TbfDocument.Load(tbfPath);
-            for (var i = 0; i < 12; i++)
-                tbf.Entries[i].Translation = string.Join("\n", Enumerable.Repeat(new string('a', 20), 4)) + "\n" + new string('b', 20);
+            // Every line becomes 28 letters: the text grows but keeps the original page and line counts.
+            foreach (var entry in tbf.Entries.Where(e => !e.Original.Contains("[c816]")))
+                entry.Translation = string.Join("{g0}", entry.Original.Split("{g0}")
+                    .Select(page => string.Join("\n", page.Split('\n').Select(_ => new string('a', 28)))));
             tbf.Save(tbfPath);
 
             var output = Path.Combine(root, "build", "smt-ptbr.cue");

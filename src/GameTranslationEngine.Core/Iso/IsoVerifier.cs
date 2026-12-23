@@ -22,6 +22,7 @@ public static class SupportedGames
     public static string Describe(string gameId) => gameId switch
     {
         ShinMegamiTenseiJp => "Shin Megami Tensei (PS1, JP)",
+        "ULUS-10432" => "Shin Megami Tensei: Persona (PSP, US)",
         InnocentSinUs => "Persona 2: Innocent Sin (PSP, US)",
         "ULES-01557" => "Persona 2: Innocent Sin (PSP, EU) — não suportada",
         "ULJM-05884" => "Persona 2: Tsumi (PSP, JP) — não suportada",

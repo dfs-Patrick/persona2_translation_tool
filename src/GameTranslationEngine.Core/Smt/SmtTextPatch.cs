@@ -37,6 +37,8 @@ public static class SmtTextPatch
     private const int CacheEntries = 4;            // (expected next cell, next x)
     private const int CellSize = 120;
 
+    // Wrapper 0x80021dbc: bne v1, v0 sends every font except type 4 to the 12-pixel drawer.
+    private const uint SmallRoute = 0x80021de8;
     // 10-pixel drawer.
     private const uint SmallIndex = 0x80021f4c;    // addiu v0, s0, -1
     private const uint SmallIndexShift = 0x80021f50; // sll v0, v0, 16
@@ -55,6 +57,7 @@ public static class SmtTextPatch
         (FreeEnd - 4, 0xac820070),                 // sw v0, 0x70(a0)
         (MenuStart, 0x8622791c),
         (MenuEnd - 4, 0xac820070),
+        (SmallRoute, 0x14620012),
         (SmallIndex, 0x2602ffff),
         (SmallIndexShift, 0x00021400),
         (SmallPalette, 0x97a20038),
@@ -68,7 +71,7 @@ public static class SmtTextPatch
     {
         var copy = exe.ToArray();
         Apply(copy, advances);
-        return (Offset(SmallIndex), copy[Offset(SmallIndex)..Offset(FreeEnd)]);
+        return (Offset(SmallRoute), copy[Offset(SmallRoute)..Offset(FreeEnd)]);
     }
 
     public static bool IsApplied(ReadOnlySpan<byte> exe) =>
@@ -95,6 +98,9 @@ public static class SmtTextPatch
         Place(exe, menus, MenuStart, MenuEnd);
 
         Write(exe, CallSite, JalWord(labels["vwf"]));
+        // The 10-pixel menus drew Latin as kana in the game (the layer-1 trick failed there): they now
+        // go through the 12-pixel drawer too, which is known to work. Unconditional branch, same target.
+        Write(exe, SmallRoute, 0x10000012);
         Write(exe, SmallIndex, JalWord(labels["index10"]));
         Write(exe, SmallIndexShift, NopWord);
         Write(exe, SmallPalette, 0x97a2003c);       // lhu v0, 0x3c(sp): palette of this character

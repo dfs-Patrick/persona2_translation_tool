@@ -81,7 +81,7 @@ public interface IFontTools
 /// <summary>The engines the tool knows.</summary>
 public static class GameEngines
 {
-    public static readonly IReadOnlyList<IGameEngine> All = [new InnocentSinEngine(), new EternalPunishmentEngine(), new ShinMegamiTenseiEngine()];
+    public static readonly IReadOnlyList<IGameEngine> All = [new InnocentSinEngine(), new EternalPunishmentEngine(), new ShinMegamiTenseiEngine(), new Persona1Engine()];
 
     /// <summary>Engine of projects created before engines existed.</summary>
     public static IGameEngine Default => All[0];
