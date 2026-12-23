@@ -1,5 +1,6 @@
 using GameTranslationEngine.Core.Build;
 using GameTranslationEngine.Core.Eboot;
+using GameTranslationEngine.Core.Editing;
 using GameTranslationEngine.Core.Extraction;
 using GameTranslationEngine.Core.Fonts;
 using GameTranslationEngine.Core.GameData;
@@ -33,6 +34,22 @@ public sealed class InnocentSinEngine : IGameEngine
         var executable = EbootTextExtractor.Generate(iso, messagesDirectory, cancellation);
         return new TranslationAreaReport(scripts.Created + executable.Created, scripts.Kept + executable.Kept,
             scripts.MessagesTotal + executable.MessagesTotal, scripts.Differences.Concat(executable.Differences).ToList());
+    }
+
+    /// <summary>Longest line and most lines in the box of the original dialogue (measured on the 616 scripts).</summary>
+    public const int MaxLineLength = 48;
+    public const int MaxBoxLines = 5;
+
+    public TextLimits GetTextLimits(string originalDirectory, string originalFilename = "")
+    {
+        var container = originalDirectory.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.TrimEnd('$')).ToList();
+        // The executable's texts sit in fixed slots; the contact banks cannot grow.
+        if (container.Count == 1 && container[0].Equals(EbootTextCompiler.Directory, StringComparison.OrdinalIgnoreCase))
+            return new TextLimits(Bytes: ByteLimitMode.PerMessage);
+        if (container.Any(part => part.Equals("TM_EVE.BNP", StringComparison.OrdinalIgnoreCase)))
+            return new TextLimits(Bytes: ByteLimitMode.PerFile);
+        return new TextLimits(MaxLineLength, MaxBoxLines);
     }
 
     public IReadOnlyList<GameImageSource> DiscoverImages(IsoIndex iso) =>

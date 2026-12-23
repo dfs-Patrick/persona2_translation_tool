@@ -41,6 +41,23 @@ Os bancos de `TM_EVE.BNP` mantêm os códigos de controle como `\xHHHH`; só tex
 mudam. O banco regravado precisa caber nos setores originais: se passar, a compilação diz quantos
 bytes faltam e é preciso encurtar as traduções desse arquivo.
 
+## Limites de texto (avisos no editor)
+
+O editor mostra avisos em laranja quando a tradução passa de um limite do jogo. Eles **não impedem salvar**.
+
+| Onde | Limite | Origem do valor |
+|---|---|---|
+| Diálogos (eventos, dungeons, mapas…) | **~48 caracteres por linha** | maior linha dos 616 scripts originais (percentil 99,9 = 48; só 0,1% passa) |
+| Diálogos | **5 linhas por caixa**, contando o nome de quem fala | máximo de linhas entre dois `[wait]` nos originais (4 de texto + o nome) |
+| Textos do EBOOT | **somente N bytes permitidos** (o tamanho do texto original) | o texto fica num espaço fixo do executável; passar disso impede a compilação |
+| Contatos com demônios | o arquivo todo **não pode crescer** | o banco mantém o tamanho original; o cabeçalho do arquivo mostra "usa X de Y bytes" |
+
+Como a contagem funciona:
+- Cada caractere, `\xHHHH`, quebra de linha e espaço vale 2 bytes (uma unidade de 16 bits). Comandos como `[color(...)]`, `[wait]` e `[delay(...)]` não ocupam espaço na linha; os nomes `[tatsuya]`, `[suou]` e `[tatsu]` contam 6 caracteres.
+- A linha e a caixa recomeçam em `[wait]`/`[clear]`. As listas de `[choice(n)]…[end_choice]` não entram na conta.
+- Nos contatos, o espaço é um só para o arquivo: encurtar uma fala libera bytes para outra mais longa. Se a soma passar, a compilação recusa o arquivo inteiro e o jogo fica com o inglês.
+- O limite de caracteres é uma referência medida nos originais; o jogo usa fonte proporcional, então linhas com letras largas podem estourar um pouco antes e com letras estreitas um pouco depois. Teste no PPSSPP.
+
 ## Comandos
 
 Comandos aparecem entre colchetes no texto. Mantenha os do original; mude de lugar só

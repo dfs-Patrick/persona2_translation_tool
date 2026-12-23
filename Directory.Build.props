@@ -1,7 +1,7 @@
 <Project>
   <!-- Shared by every project of the solution. -->
   <PropertyGroup>
-    <Version>3.2.0</Version>
+    <Version>3.3.0</Version>
     <Product>Game Translation Engine</Product>
     <Authors>dfs-Patrick</Authors>
     <Copyright>dfs-Patrick</Copyright>

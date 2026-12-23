@@ -2,14 +2,16 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GameTranslationEngine.App.Services;
+using GameTranslationEngine.Core.Editing;
 using GameTranslationEngine.Core.Projects;
 using GameTranslationEngine.Core.Tbf;
 
 namespace GameTranslationEngine.App.ViewModels;
 
 /// <summary>One message in the editor: original on the left, translation on the right.</summary>
-public partial class MessageViewModel(TbfEntry entry, EditorServices services, Action changed) : ObservableObject
+public partial class MessageViewModel(TbfEntry entry, EditorServices services, TextLimits limits, Action changed) : ObservableObject
 {
+    public TextLimits Limits { get; } = limits;
     public TbfEntry Entry { get; } = entry;
     public EditorServices Services { get; } = services;
     public string Key => Entry.Key;
@@ -28,6 +30,9 @@ public partial class MessageViewModel(TbfEntry entry, EditorServices services, A
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTranslated));
             OnPropertyChanged(nameof(LengthInfo));
+            OnPropertyChanged(nameof(ByteInfo));
+            OnPropertyChanged(nameof(LimitWarnings));
+            OnPropertyChanged(nameof(HasLimitWarning));
             RefreshGlossary();
             changed();
         }
@@ -36,7 +41,31 @@ public partial class MessageViewModel(TbfEntry entry, EditorServices services, A
     public bool IsTranslated => Entry.IsTranslated;
 
     /// <summary>Longest line of each side: the game's text box has a fixed width.</summary>
-    public string LengthInfo => $"maior linha: {LongestLine(Original)} → {LongestLine(Translation)}";
+    public string LengthInfo
+    {
+        get
+        {
+            var unit = Limits.Unit == "caracteres" ? "" : " " + Limits.Unit;
+            var text = $"maior linha: {LongestLine(Original)} → {LongestLine(Translation)}{unit}";
+            if (Limits.MaxLineLength is { } max) text += $" (limite ~{max}{unit})";
+            return text;
+        }
+    }
+
+    /// <summary>For texts that cannot change size: "bytes: 14 de 16 permitidos".</summary>
+    public string? ByteInfo => MessageLimits.ByteInfo(Limits, Original, Translation);
+
+    /// <summary>Notices about the size of the translation, one per line; null when it is within the limits.</summary>
+    public string? LimitWarnings
+    {
+        get
+        {
+            var warnings = MessageLimits.Check(Limits, Original, Translation);
+            return warnings.Count == 0 ? null : string.Join('\n', warnings.Select(w => "⚠ " + w.Text));
+        }
+    }
+
+    public bool HasLimitWarning => LimitWarnings is not null;
 
     /// <summary>B2 · Glossary terms of the original whose translation is not in the translated text.</summary>
     public string? GlossaryHint
@@ -58,8 +87,12 @@ public partial class MessageViewModel(TbfEntry entry, EditorServices services, A
     [RelayCommand]
     private void Clear() => Translation = "";
 
-    private static int LongestLine(string text) =>
-        text.Length == 0 ? 0 : text.Split('\n').Max(line => line.TrimEnd('\r').Length);
+    private int LongestLine(string text)
+    {
+        if (text.Length == 0) return 0;
+        if (Limits.HasLayout && MessageLimits.Measure(text, Limits) is { } measured) return measured.LongestLine;
+        return text.Split('\n').Max(line => line.TrimEnd('\r').Length);
+    }
 }
 
 public enum MessageFilter { Todas, Pendentes, Traduzidas }
@@ -81,12 +114,37 @@ public partial class TbfEditorViewModel : ObservableObject
         File = file;
         Document = document;
         Services = services;
-        _all = document.Entries.Select(e => new MessageViewModel(e, services, OnChanged)).ToList();
+        Limits = services.LimitsFor(document.OriginalDirectory, document.OriginalFilename);
+        _all = document.Entries.Select(e => new MessageViewModel(e, services, Limits, OnChanged)).ToList();
         services.Changed += RefreshGlossary;
         ApplyFilter();
     }
 
     public EditorServices Services { get; }
+
+    /// <summary>What the game allows in this file's messages.</summary>
+    public TextLimits Limits { get; }
+
+    /// <summary>Messages of this file whose translation passes a limit (line, box or bytes).</summary>
+    public int WarningCount => _all.Count(m => m.HasLimitWarning);
+    public bool HasWarnings => WarningCount > 0;
+    public string WarningText => $"⚠ {WarningCount} mensagem(ns) acima dos limites do jogo";
+
+    /// <summary>Files whose texts share a block that cannot grow (contact banks): bytes used and available.</summary>
+    public bool HasBudget => Limits.Bytes == ByteLimitMode.PerFile;
+    public ByteBudget Budget => MessageLimits.Budget(_all.Select(m => (m.Original, m.Translation)));
+    public bool BudgetOver => HasBudget && Budget.IsOver;
+    public string BudgetText
+    {
+        get
+        {
+            if (!HasBudget) return "";
+            var budget = Budget;
+            return budget.IsOver
+                ? $"⚠ Este arquivo não pode crescer: usa {budget.Used} de {budget.Capacity} bytes ({-budget.Free} a mais). Encurte falas até sobrar espaço, ou a compilação recusa o arquivo inteiro."
+                : $"Este arquivo não pode crescer: usa {budget.Used} de {budget.Capacity} bytes (sobram {budget.Free}).";
+        }
+    }
 
     /// <summary>Stops listening to the project; called when another file replaces this one.</summary>
     public void Detach() => Services.Changed -= RefreshGlossary;
@@ -170,6 +228,11 @@ public partial class TbfEditorViewModel : ObservableObject
     private void OnChanged()
     {
         IsDirty = true;
+        OnPropertyChanged(nameof(WarningCount));
+        OnPropertyChanged(nameof(HasWarnings));
+        OnPropertyChanged(nameof(WarningText));
+        OnPropertyChanged(nameof(BudgetText));
+        OnPropertyChanged(nameof(BudgetOver));
         OnPropertyChanged(nameof(TranslatedCount));
         OnPropertyChanged(nameof(ProgressText));
         OnPropertyChanged(nameof(ProgressPercent));

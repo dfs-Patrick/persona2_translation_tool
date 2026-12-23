@@ -1,3 +1,4 @@
+using GameTranslationEngine.Core.Editing;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using GameTranslationEngine.Core.Build;
@@ -45,7 +46,6 @@ public static partial class P1Sources
 public sealed class P1Compiler(TranslationProject project) : IProjectCompiler
 {
     /// <summary>Longest line of the original dialogue, in characters; longer lines are reported.</summary>
-    private const int LineLimit = 44;
 
     public BuildReport Validate(IProgress<(string Step, double Fraction)>? progress = null,
         CancellationToken cancellation = default)
@@ -117,10 +117,10 @@ public sealed class P1Compiler(TranslationProject project) : IProjectCompiler
                 var talk = isoPath is null ? null : P1TalkFile.Parse(P1Sources.Read(iso, isoPath));
                 if (talk is null) { issues.Add(new BuildIssue(IssueLevel.Error, name + ".tbf", null, "O arquivo não existe mais na ISO.")); continue; }
                 var replacements = Translate(document, name, key => talk.Messages.ToList().FindIndex(m => m.Index == key),
-                    index => talk.Tokens(talk.Messages[index].Message), issues, ref changed);
+                    index => talk.Tokens(talk.Messages[index].Message), issues, ref changed, TextLimits.None);
                 if (replacements.Count == 0) continue;
                 files[isoPath!] = talk.Rebuild(replacements);
-                rebuilt.Add(Path.GetFileName(isoPath));
+                rebuilt.Add(Path.GetFileName(isoPath!));
             }
             else if (P1Sources.EventPattern().Match(name) is { Success: true } match)
             {
@@ -131,7 +131,7 @@ public sealed class P1Compiler(TranslationProject project) : IProjectCompiler
                 var chunk = P1EventChunk.Parse(archive.Chunk(chunkIndex));
                 if (chunk is null) { issues.Add(new BuildIssue(IssueLevel.Error, name + ".tbf", null, "O trecho não pôde ser lido.")); continue; }
                 var replacements = Translate(document, name, key => chunk.Messages.ToList().FindIndex(m => m.Message.Start == key),
-                    index => chunk.Tokens(chunk.Messages[index].Message), issues, ref changed);
+                    index => chunk.Tokens(chunk.Messages[index].Message), issues, ref changed, P1Limits.Events);
                 if (replacements.Count == 0) continue;
                 if (!eventChanges.TryGetValue(archivePath, out var chunks)) eventChanges[archivePath] = chunks = [];
                 chunks[chunkIndex] = chunk.Rebuild(replacements);
@@ -149,7 +149,7 @@ public sealed class P1Compiler(TranslationProject project) : IProjectCompiler
 
     /// <summary>The replaced messages of a document, by message index; problems go to <paramref name="issues"/>.</summary>
     private static Dictionary<int, ushort[]> Translate(TbfDocument document, string name, Func<int, int> find,
-        Func<int, ushort[]> original, List<BuildIssue> issues, ref int changed)
+        Func<int, ushort[]> original, List<BuildIssue> issues, ref int changed, TextLimits limits)
     {
         var result = new Dictionary<int, ushort[]>();
         var folded = 0;
@@ -173,9 +173,8 @@ public sealed class P1Compiler(TranslationProject project) : IProjectCompiler
             {
                 var tokens = P1Text.Encode(item.Translation, out var count);
                 folded += count;
-                var longest = item.Translation.Split('\n').Max(l => P1Text.Placeholders(l).Aggregate(l, (a, p) => a.Replace(p, "")).Length);
-                if (longest > LineLimit)
-                    issues.Add(new BuildIssue(IssueLevel.Warning, name + ".tbf", item.Key, $"Linha com {longest} caracteres (o original chega a {LineLimit}): pode passar da caixa."));
+                foreach (var warning in MessageLimits.Check(limits, P1Text.Decode(before), item.Translation))
+                    issues.Add(new BuildIssue(IssueLevel.Warning, name + ".tbf", item.Key, warning.Text));
                 if (!tokens.SequenceEqual(before)) { result[index] = tokens; changed++; }
             }
             catch (InvalidDataException error)

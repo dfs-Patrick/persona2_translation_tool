@@ -34,6 +34,11 @@
           <TextBox Grid.Column="2" PlaceholderText="Buscar na chave, no original ou na tradução…" Text="{Binding SearchText}" />
           <ComboBox Grid.Column="3" MinWidth="130" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" />
         </Grid>
+        <!-- Limits of the game: shown only for files that have them. -->
+        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="#C27C0E" Text="{Binding WarningText}"
+                   IsVisible="{Binding HasWarnings}" />
+        <TextBlock FontSize="12" TextWrapping="Wrap" Classes.error="{Binding BudgetOver}" Text="{Binding BudgetText}"
+                   IsVisible="{Binding HasBudget}" />
         <TextBlock Classes="error" Text="{Binding SaveError}"
                    IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
@@ -56,7 +61,11 @@
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
                   <TextBlock Classes="subtle" Text="{Binding Number, StringFormat='#{0}'}" />
                   <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Key}" />
-                  <TextBlock Grid.Column="2" Classes="subtle" FontSize="12" VerticalAlignment="Center" Text="{Binding LengthInfo}" />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Classes="subtle" FontSize="12" Text="{Binding LengthInfo}" />
+                    <TextBlock Classes="subtle" FontSize="12" Text="{Binding ByteInfo}"
+                               IsVisible="{Binding ByteInfo, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </StackPanel>
                   <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
                     <Button Padding="8,2" FontSize="12" Content="Copiar original" Command="{Binding CopyOriginalCommand}" />
                     <Button Padding="8,2" FontSize="12" Content="Limpar" Command="{Binding ClearCommand}" />
@@ -73,6 +82,8 @@
                                      Watermark="(vazio: o texto original será mantido)" />
                   </StackPanel>
                 </Grid>
+                <TextBlock FontSize="12" Foreground="#C27C0E" TextWrapping="Wrap" Text="{Binding LimitWarnings}"
+                           IsVisible="{Binding HasLimitWarning}" />
                 <TextBlock FontSize="11" Foreground="#2B88D8" TextWrapping="Wrap" Text="{Binding GlossaryHint}"
                            IsVisible="{Binding GlossaryHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Classes="subtle" FontSize="11" IsVisible="{Binding HasAfterMessage}"

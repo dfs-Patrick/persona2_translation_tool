@@ -1,3 +1,4 @@
+using GameTranslationEngine.Core.Editing;
 using System.Globalization;
 using GameTranslationEngine.Core.Archives;
 using GameTranslationEngine.Core.Build;
@@ -83,6 +84,13 @@ public sealed class EternalPunishmentEngine : IGameEngine
         TbfLocation.Describe(originalDirectory, originalFilename);
 
     public IReadOnlyCollection<string> CommandNames { get; } = EventCommands.EternalPunishment.KnownNames.ToHashSet();
+
+    private TextLimits? _limits;
+
+    public TextLimits GetTextLimits(string originalDirectory, string originalFilename = "") =>
+        originalDirectory.Replace('\\', '/').Trim('/').Equals(EbootTextCompiler.Directory, StringComparison.OrdinalIgnoreCase)
+            ? TextLimits.None
+            : _limits ??= EpLimits.Dialogue();
 
     public IFontTools? Fonts { get; } = new FontTools();
 

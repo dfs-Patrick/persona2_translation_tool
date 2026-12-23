@@ -1,3 +1,4 @@
+using GameTranslationEngine.Core.Editing;
 using GameTranslationEngine.Core.Extraction;
 using GameTranslationEngine.Core.GameData;
 using GameTranslationEngine.Core.Images;
@@ -86,6 +87,12 @@ public sealed class ShinMegamiTenseiEngine : IGameEngine
         originalFilename.EndsWith(".bank", StringComparison.OrdinalIgnoreCase)
             ? ("Menus, itens e nomes", originalFilename.Replace(".bank", "", StringComparison.OrdinalIgnoreCase))
             : ("Scripts de mapa", originalFilename.Replace(".sc02", "", StringComparison.OrdinalIgnoreCase));
+
+    private TextLimits? _limits;
+
+    /// <summary>Map scripts have a 28-cell window; the menu and name banks are not dialogue.</summary>
+    public TextLimits GetTextLimits(string originalDirectory, string originalFilename = "") =>
+        originalFilename.EndsWith(".sc02", StringComparison.OrdinalIgnoreCase) ? _limits ??= SmtLimits.Scripts() : TextLimits.None;
 
     public IReadOnlyCollection<string> CommandNames { get; } = [];
 

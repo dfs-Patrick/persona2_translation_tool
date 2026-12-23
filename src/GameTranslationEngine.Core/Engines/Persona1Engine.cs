@@ -1,3 +1,4 @@
+using GameTranslationEngine.Core.Editing;
 using GameTranslationEngine.Core.Extraction;
 using GameTranslationEngine.Core.GameData;
 using GameTranslationEngine.Core.Images;
@@ -85,6 +86,10 @@ public sealed class Persona1Engine : IGameEngine
         originalFilename.Contains('#')
             ? ("Eventos", originalFilename.Replace(".BIN#", " · trecho "))
             : ("Negociação com demônios", Path.GetFileNameWithoutExtension(originalFilename));
+
+    /// <summary>Only the events have a measured layout; the negotiations wrap by themselves.</summary>
+    public TextLimits GetTextLimits(string originalDirectory, string originalFilename = "") =>
+        originalFilename.Contains('#') ? P1Limits.Events : TextLimits.None;
 
     public IReadOnlyCollection<string> CommandNames { get; } = [];
 

@@ -33,6 +33,19 @@ Em `src/GameTranslationEngine.Core/Engines/IGameEngine.cs`:
 `IsoIdentity` (código do jogo, título, volume, tamanho) é lido de forma genérica para
 qualquer ISO de PSP, pelo `IsoVerifier`.
 
+## Limites de texto
+
+`GetTextLimits(originalDirectory, originalFilename)` diz ao editor o que o jogo aceita em cada TBF (retorne `TextLimits.None` quando não há dado). O editor mostra avisos laranjas, sem impedir de salvar. `TextLimits` aceita: largura da linha, linhas por caixa, modo de bytes (`PerMessage`/`PerFile`) e, para sintaxes próprias, um `Measurer` que devolve a largura de cada linha e as linhas de cada caixa, a unidade (`caracteres`/`px`) e o nome da caixa.
+
+| Motor | Onde | Limite (medido nos originais) |
+|---|---|---|
+| Innocent Sin | diálogos / EBOOT / contatos | 48 caracteres, 5 linhas / N bytes por texto / banco inteiro sem crescer |
+| Eternal Punishment | tudo, menos o EBOOT | 26 kana = **364 px** por linha (largura de cada letra do perfil pt-br; o resto vale 14 px), 5 linhas por caixa |
+| Shin Megami Tensei | scripts de mapa (`.sc02`) | janela de 28 células = **336 px** (largura da fonte latina); cada página `{g0}` com no máximo as linhas do original e o mesmo número de páginas. Os bancos de menu não têm limite |
+| Persona 1 | eventos (`E0`–`E4`) | 44 caracteres por linha (sem contar `{hhhh}`), 3 linhas entre marcadores `{ff04}`/`{ffef}`/`{ff02}`. As negociações (`talk_*`) não têm limite: o jogo quebra as linhas sozinho (1.901 linhas passam de 44 nos originais) |
+
+Os mesmos avisos aparecem como aviso (não erro) em `Compilar` no Persona 1. No SMT, as páginas a mais continuam sendo **erro** de compilação.
+
 ## Registrar um motor
 
 Os motores conhecidos ficam em `GameEngines.All`, no mesmo arquivo:

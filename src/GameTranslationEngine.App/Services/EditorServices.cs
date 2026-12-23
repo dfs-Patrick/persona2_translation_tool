@@ -28,6 +28,9 @@ public sealed class EditorServices
         _ = LoadSpellerAsync();
     }
 
+    /// <summary>What the game allows in the messages of a TBF (line and box size, fixed bytes).</summary>
+    public TextLimits LimitsFor(string originalDirectory, string originalFilename = "") => _project.Engine.GetTextLimits(originalDirectory, originalFilename);
+
     public Glossary Glossary { get; }
     public string? GlossaryError { get; }
     public SpellChecker? Speller { get; private set; }

@@ -1,4 +1,5 @@
 using GameTranslationEngine.Core.Build;
+using GameTranslationEngine.Core.Editing;
 using GameTranslationEngine.Core.Extraction;
 using GameTranslationEngine.Core.Images;
 using GameTranslationEngine.Core.Iso;
@@ -42,6 +43,12 @@ public interface IGameEngine
 
     /// <summary>Group and name shown in the file browser for a TBF.</summary>
     (string Group, string Label) DescribeTbf(string originalDirectory, string originalFilename);
+
+    /// <summary>
+    /// What the game allows in the messages of one TBF (line and box size, fixed byte size), for the
+    /// editor's notices. <see cref="TextLimits.None"/> when the engine has no data.
+    /// </summary>
+    TextLimits GetTextLimits(string originalDirectory, string originalFilename = "") => TextLimits.None;
 
     /// <summary>Command names accepted in the messages (for highlighting).</summary>
     IReadOnlyCollection<string> CommandNames { get; }
